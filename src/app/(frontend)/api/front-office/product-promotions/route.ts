@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requireAdmin, handleAuthError } from '@/lib/auth';
+import { isValidDiscountPercent, priceFromDiscountPercent } from '@/lib/products/pricing';
 
 export async function GET(req: NextRequest) {
   try {
@@ -40,60 +41,92 @@ export async function POST(req: NextRequest) {
   try {
     await requireAdmin();
     const body = await req.json();
-    const { productId, title, badgeText, finalPrice, startsAt, endsAt } = body;
+    const { productId, productIds, title, badgeText, finalPrice, discountPercent, startsAt, endsAt } = body;
 
-    if (!productId || !title?.trim()) {
+    const ids: string[] = Array.isArray(productIds)
+      ? [...new Set(productIds.filter((id: unknown): id is string => typeof id === 'string' && id.length > 0))]
+      : typeof productId === 'string' && productId ? [productId] : [];
+
+    if (ids.length === 0 || typeof title !== 'string' || !title.trim()) {
       return NextResponse.json({ error: 'Produk dan judul promo wajib diisi' }, { status: 400 });
     }
 
-    const product = await prisma.product.findUnique({ where: { id: productId } });
-    if (!product) {
-      return NextResponse.json({ error: 'Produk tidak ditemukan' }, { status: 404 });
+    const usePercent = discountPercent !== undefined && discountPercent !== null && discountPercent !== '';
+    const percent = usePercent ? Number(discountPercent) : NaN;
+    if (usePercent && !isValidDiscountPercent(percent)) {
+      return NextResponse.json({ error: 'Diskon harus di antara 0% dan 100%' }, { status: 400 });
     }
-
-    const parsedPrice = Number(finalPrice);
-    if (Number.isNaN(parsedPrice) || parsedPrice < 0) {
-      return NextResponse.json({ error: 'Harga promo tidak valid' }, { status: 400 });
-    }
-    if (parsedPrice >= Number(product.price)) {
-      return NextResponse.json({ error: 'Harga promo harus lebih rendah dari harga normal' }, { status: 400 });
+    if (!usePercent) {
+      if (ids.length > 1) {
+        return NextResponse.json({ error: 'Promo untuk banyak paket wajib memakai diskon persen' }, { status: 400 });
+      }
+      if (finalPrice === undefined || finalPrice === null || finalPrice === '') {
+        return NextResponse.json({ error: 'Harga promo atau diskon persen wajib diisi' }, { status: 400 });
+      }
     }
 
     const startDate = new Date(startsAt);
     const endDate = new Date(endsAt);
-    if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) {
-      return NextResponse.json({ error: 'Format tanggal tidak valid' }, { status: 400 });
+    if (!startsAt || !endsAt || Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) {
+      return NextResponse.json({ error: 'Tanggal mulai dan selesai wajib diisi' }, { status: 400 });
     }
     if (endDate <= startDate) {
       return NextResponse.json({ error: 'Tanggal selesai harus setelah tanggal mulai' }, { status: 400 });
     }
 
-    const overlap = await prisma.productPromotion.findFirst({
+    const products = await prisma.product.findMany({ where: { id: { in: ids } } });
+    if (products.length !== ids.length) {
+      return NextResponse.json({ error: 'Produk tidak ditemukan' }, { status: 404 });
+    }
+
+    const rows: { productId: string; finalPrice: number }[] = [];
+    for (const product of products) {
+      const listPrice = Number(product.price);
+      const price = usePercent ? priceFromDiscountPercent(listPrice, percent) : Number(finalPrice);
+      if (Number.isNaN(price) || price <= 0) {
+        return NextResponse.json({ error: `Harga promo ${product.name} tidak valid` }, { status: 400 });
+      }
+      if (price >= listPrice) {
+        return NextResponse.json({ error: `Harga promo ${product.name} harus lebih rendah dari harga normal` }, { status: 400 });
+      }
+      rows.push({ productId: product.id, finalPrice: price });
+    }
+
+    const overlaps = await prisma.productPromotion.findMany({
       where: {
-        productId,
+        productId: { in: ids },
         isActive: true,
         startsAt: { lt: endDate },
         endsAt: { gt: startDate },
       },
+      include: { product: { select: { name: true } } },
     });
-    if (overlap) {
-      return NextResponse.json({ error: 'Promo lain sudah aktif pada periode tersebut' }, { status: 409 });
+    if (overlaps.length > 0) {
+      const names = [...new Set(overlaps.map(o => o.product.name))].join(', ');
+      return NextResponse.json({ error: `Promo lain sudah aktif pada periode tersebut: ${names}` }, { status: 409 });
     }
 
-    const promotion = await prisma.productPromotion.create({
-      data: {
-        productId,
-        title: title.trim(),
-        badgeText: badgeText?.trim() || null,
-        finalPrice: parsedPrice,
-        startsAt: startDate,
-        endsAt: endDate,
-        isActive: true,
-      },
-      include: { product: { select: { id: true, name: true, slug: true, price: true, imageUrl: true } } },
-    });
+    const promotions = await prisma.$transaction(
+      rows.map(row =>
+        prisma.productPromotion.create({
+          data: {
+            productId: row.productId,
+            title: title.trim(),
+            badgeText: typeof badgeText === 'string' && badgeText.trim() ? badgeText.trim() : null,
+            finalPrice: row.finalPrice,
+            startsAt: startDate,
+            endsAt: endDate,
+            isActive: true,
+          },
+          include: { product: { select: { id: true, name: true, slug: true, price: true, imageUrl: true } } },
+        }),
+      ),
+    );
 
-    return NextResponse.json({ promotion, message: 'Promo berhasil dibuat' }, { status: 201 });
+    const message = promotions.length > 1
+      ? `${promotions.length} promo berhasil dibuat`
+      : 'Promo berhasil dibuat';
+    return NextResponse.json({ promotion: promotions[0], promotions, message }, { status: 201 });
   } catch (error) {
     if (error instanceof Error && error.name === 'AuthError') {
       return handleAuthError(error);

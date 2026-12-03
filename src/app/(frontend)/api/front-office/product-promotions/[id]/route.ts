@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requireAdmin, handleAuthError } from '@/lib/auth';
+import { isValidDiscountPercent, priceFromDiscountPercent } from '@/lib/products/pricing';
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -31,28 +32,50 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     const existing = await prisma.productPromotion.findUnique({ where: { id } });
     if (!existing) return NextResponse.json({ error: 'Promo tidak ditemukan' }, { status: 404 });
 
-    const { title, badgeText, finalPrice, startsAt, endsAt, isActive } = body;
+    const { productId, title, badgeText, finalPrice, discountPercent, startsAt, endsAt, isActive } = body;
     const updateData: Record<string, unknown> = {};
 
-    if (title !== undefined) updateData.title = title.trim();
-    if (badgeText !== undefined) updateData.badgeText = badgeText?.trim() || null;
-    if (finalPrice !== undefined) {
-      const p = Number(finalPrice);
-      if (Number.isNaN(p) || p < 0) return NextResponse.json({ error: 'Harga promo tidak valid' }, { status: 400 });
+    if (productId !== undefined && productId !== existing.productId) {
+      return NextResponse.json({ error: 'Produk promo tidak bisa diganti. Buat promo baru untuk produk lain.' }, { status: 400 });
+    }
+
+    if (title !== undefined) {
+      if (typeof title !== 'string' || !title.trim()) {
+        return NextResponse.json({ error: 'Judul promo wajib diisi' }, { status: 400 });
+      }
+      updateData.title = title.trim();
+    }
+    if (badgeText !== undefined) updateData.badgeText = typeof badgeText === 'string' && badgeText.trim() ? badgeText.trim() : null;
+
+    const hasPercent = discountPercent !== undefined && discountPercent !== null && discountPercent !== '';
+    if (hasPercent || finalPrice !== undefined) {
       const product = await prisma.product.findUnique({ where: { id: existing.productId } });
-      if (product && p >= Number(product.price)) {
+      if (!product) return NextResponse.json({ error: 'Produk tidak ditemukan' }, { status: 404 });
+      const listPrice = Number(product.price);
+      let p: number;
+      if (hasPercent) {
+        const percent = Number(discountPercent);
+        if (!isValidDiscountPercent(percent)) {
+          return NextResponse.json({ error: 'Diskon harus di antara 0% dan 100%' }, { status: 400 });
+        }
+        p = priceFromDiscountPercent(listPrice, percent);
+      } else {
+        p = finalPrice === null || finalPrice === '' ? NaN : Number(finalPrice);
+      }
+      if (Number.isNaN(p) || p <= 0) return NextResponse.json({ error: 'Harga promo tidak valid' }, { status: 400 });
+      if (p >= listPrice) {
         return NextResponse.json({ error: 'Harga promo harus lebih rendah dari harga normal' }, { status: 400 });
       }
       updateData.finalPrice = p;
     }
     if (startsAt !== undefined) {
       const d = new Date(startsAt);
-      if (Number.isNaN(d.getTime())) return NextResponse.json({ error: 'Format tanggal tidak valid' }, { status: 400 });
+      if (!startsAt || Number.isNaN(d.getTime())) return NextResponse.json({ error: 'Tanggal mulai wajib diisi' }, { status: 400 });
       updateData.startsAt = d;
     }
     if (endsAt !== undefined) {
       const d = new Date(endsAt);
-      if (Number.isNaN(d.getTime())) return NextResponse.json({ error: 'Format tanggal tidak valid' }, { status: 400 });
+      if (!endsAt || Number.isNaN(d.getTime())) return NextResponse.json({ error: 'Tanggal selesai wajib diisi' }, { status: 400 });
       updateData.endsAt = d;
     }
 

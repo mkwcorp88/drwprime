@@ -83,3 +83,18 @@ export function resolveEffectivePriceForProduct(
     promotion: null,
   };
 }
+
+/** Harga promo dari persen diskon, dibulatkan ke rupiah terdekat. */
+export function priceFromDiscountPercent(listPrice: number, percent: number): number {
+  return Math.round((listPrice * (100 - percent)) / 100);
+}
+
+/** Persen diskon dari harga promo (2 desimal), untuk ditampilkan di form. */
+export function discountPercentFromPrice(listPrice: number, finalPrice: number): number {
+  if (listPrice <= 0) return 0;
+  return Math.round((1 - finalPrice / listPrice) * 10000) / 100;
+}
+
+export function isValidDiscountPercent(percent: number): boolean {
+  return Number.isFinite(percent) && percent > 0 && percent < 100;
+}

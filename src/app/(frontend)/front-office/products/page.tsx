@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import ProductBannerManager from './ProductBannerManager';
+import { discountPercentFromPrice, isValidDiscountPercent, priceFromDiscountPercent } from '@/lib/products/pricing';
 
 type Category = { id: string; slug: string; name: string; _count?: { products: number } };
 
@@ -69,12 +70,19 @@ const initialProductForm = {
 };
 
 const initialPromoForm = {
-  productId: '',
+  productIds: [] as string[],
   title: '',
   badgeText: '',
+  discountPercent: '',
   finalPrice: '',
   startsAt: '',
   endsAt: '',
+};
+
+/** ISO (UTC) -> nilai input datetime-local dalam zona waktu browser. */
+const toLocalInputValue = (iso: string) => {
+  const d = new Date(iso);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 };
 
 export default function FrontOfficeProductsPage() {
@@ -107,6 +115,7 @@ export default function FrontOfficeProductsPage() {
   const [promoSaving, setPromoSaving] = useState(false);
   const [promoError, setPromoError] = useState('');
   const [promoSuccess, setPromoSuccess] = useState('');
+  const [promoProductSearch, setPromoProductSearch] = useState('');
 
   const [deleteConfirm, setDeleteConfirm] = useState<{ type: 'product' | 'promo'; id: string; name: string } | null>(null);
 
@@ -342,6 +351,7 @@ export default function FrontOfficeProductsPage() {
   const openAddPromo = () => {
     setEditingPromo(null);
     setPromoForm(initialPromoForm);
+    setPromoProductSearch('');
     setPromoError('');
     setPromoSuccess('');
     setPromoEditorOpen(true);
@@ -349,33 +359,95 @@ export default function FrontOfficeProductsPage() {
 
   const openEditPromo = (p: Promotion) => {
     setEditingPromo(p.id);
+    const finalPrice = Number(p.finalPrice);
     setPromoForm({
-      productId: p.productId,
+      productIds: [p.productId],
       title: p.title,
       badgeText: p.badgeText || '',
-      finalPrice: String(p.finalPrice),
-      startsAt: new Date(p.startsAt).toISOString().slice(0, 16),
-      endsAt: new Date(p.endsAt).toISOString().slice(0, 16),
+      discountPercent: String(discountPercentFromPrice(Number(p.product.price), finalPrice)),
+      finalPrice: String(finalPrice),
+      startsAt: toLocalInputValue(p.startsAt),
+      endsAt: toLocalInputValue(p.endsAt),
     });
     setPromoError('');
     setPromoSuccess('');
     setPromoEditorOpen(true);
   };
 
+  // Harga normal produk yang dipilih (single) untuk sinkron persen <-> harga.
+  const promoListPrice = (() => {
+    if (promoForm.productIds.length !== 1) return null;
+    const id = promoForm.productIds[0];
+    const prod = products.find(pr => pr.id === id);
+    if (prod) return Number(prod.price);
+    const promo = promotions.find(pr => pr.id === editingPromo);
+    return promo ? Number(promo.product.price) : null;
+  })();
+
+  const setPromoPercent = (value: string) => {
+    setPromoForm(f => {
+      const pct = Number(value);
+      const next = { ...f, discountPercent: value };
+      if (promoListPrice !== null && value !== '' && isValidDiscountPercent(pct)) {
+        next.finalPrice = String(priceFromDiscountPercent(promoListPrice, pct));
+      }
+      return next;
+    });
+  };
+
+  const setPromoFinalPrice = (value: string) => {
+    setPromoForm(f => {
+      const next = { ...f, finalPrice: value };
+      if (promoListPrice !== null && value !== '') {
+        next.discountPercent = String(discountPercentFromPrice(promoListPrice, Number(value)));
+      }
+      return next;
+    });
+  };
+
+  const togglePromoProduct = (id: string) => {
+    setPromoForm(f => {
+      const productIds = f.productIds.includes(id) ? f.productIds.filter(x => x !== id) : [...f.productIds, id];
+      // Harga manual hanya berlaku untuk satu paket; banyak paket selalu pakai persen.
+      const listPrice = productIds.length === 1 ? Number(products.find(pr => pr.id === productIds[0])?.price) : NaN;
+      const pct = Number(f.discountPercent);
+      const finalPrice = Number.isFinite(listPrice) && isValidDiscountPercent(pct)
+        ? String(priceFromDiscountPercent(listPrice, pct))
+        : '';
+      return { ...f, productIds, finalPrice };
+    });
+  };
+
   const handleSavePromo = async () => {
     setPromoError('');
     setPromoSuccess('');
-    if (!promoForm.productId || !promoForm.title.trim()) {
+    const multi = promoForm.productIds.length > 1;
+    const pct = Number(promoForm.discountPercent);
+    if (promoForm.productIds.length === 0 || !promoForm.title.trim()) {
       setPromoError('Produk dan judul promo wajib diisi');
+      return;
+    }
+    if (multi && (promoForm.discountPercent === '' || !isValidDiscountPercent(pct))) {
+      setPromoError('Isi diskon (%) antara 0 dan 100 untuk promo banyak paket');
+      return;
+    }
+    if (!multi && promoForm.finalPrice === '' && promoForm.discountPercent === '') {
+      setPromoError('Isi diskon (%) atau harga promo');
+      return;
+    }
+    if (!promoForm.startsAt || !promoForm.endsAt) {
+      setPromoError('Tanggal mulai dan selesai wajib diisi');
       return;
     }
     setPromoSaving(true);
     try {
       const payload = {
-        productId: promoForm.productId,
+        ...(editingPromo ? { productId: promoForm.productIds[0] } : { productIds: promoForm.productIds }),
         title: promoForm.title,
         badgeText: promoForm.badgeText || null,
-        finalPrice: Number(promoForm.finalPrice),
+        ...(multi || promoForm.finalPrice === ''
+          ? { discountPercent: pct }
+          : { finalPrice: Number(promoForm.finalPrice) }),
         startsAt: new Date(promoForm.startsAt).toISOString(),
         endsAt: new Date(promoForm.endsAt).toISOString(),
       };
@@ -919,14 +991,59 @@ export default function FrontOfficeProductsPage() {
 
               <div className="space-y-4">
                 <div>
-                  <label className="block text-xs font-semibold text-white/50 mb-1">Produk *</label>
-                  <select value={promoForm.productId} onChange={e => setPromoForm(f => ({ ...f, productId: e.target.value }))}
-                    className="fo-glass-input rounded-xl px-3 py-2.5 text-sm w-full bg-[#080808]">
-                    <option value="">Pilih produk...</option>
-                    {products.filter(p => p.isActive).map(p => (
-                      <option key={p.id} value={p.id}>{p.name} ({formatPrice(p.price)})</option>
-                    ))}
-                  </select>
+                  <label className="block text-xs font-semibold text-white/50 mb-1">
+                    {editingPromo ? 'Produk' : `Paket / Produk * ${promoForm.productIds.length > 0 ? `(${promoForm.productIds.length} dipilih)` : ''}`}
+                  </label>
+                  {editingPromo ? (
+                    <p className="fo-glass-input rounded-xl px-3 py-2.5 text-sm w-full text-white/60">
+                      {promotions.find(pr => pr.id === editingPromo)?.product.name}
+                      {promoListPrice !== null && ` (${formatPrice(promoListPrice)})`}
+                    </p>
+                  ) : (
+                    <>
+                      <div className="flex gap-2 mb-2">
+                        <input type="text" value={promoProductSearch} onChange={e => setPromoProductSearch(e.target.value)}
+                          className="fo-glass-input rounded-xl px-3 py-2 text-xs flex-1" placeholder="Cari paket..." />
+                        <button type="button" className="fo-ios-btn fo-ios-btn-neutral text-xs"
+                          onClick={() => {
+                            const q = promoProductSearch.toLowerCase();
+                            const ids = products.filter(pr => pr.isActive && pr.name.toLowerCase().includes(q)).map(pr => pr.id);
+                            setPromoForm(f => ({ ...f, productIds: [...new Set([...f.productIds, ...ids])], finalPrice: '' }));
+                          }}>
+                          Pilih semua
+                        </button>
+                        {promoForm.productIds.length > 0 && (
+                          <button type="button" className="fo-ios-btn fo-ios-btn-neutral text-xs"
+                            onClick={() => setPromoForm(f => ({ ...f, productIds: [], finalPrice: '' }))}>
+                            Reset
+                          </button>
+                        )}
+                      </div>
+                      <div className="max-h-52 overflow-y-auto rounded-xl border border-white/10 divide-y divide-white/5">
+                        {products
+                          .filter(pr => pr.isActive && pr.name.toLowerCase().includes(promoProductSearch.toLowerCase()))
+                          .map(pr => {
+                            const checked = promoForm.productIds.includes(pr.id);
+                            const pct = Number(promoForm.discountPercent);
+                            const preview = checked && isValidDiscountPercent(pct) ? priceFromDiscountPercent(Number(pr.price), pct) : null;
+                            return (
+                              <label key={pr.id} className={`flex items-center gap-3 px-3 py-2 text-xs cursor-pointer ${checked ? 'bg-primary/10' : 'hover:bg-white/5'}`}>
+                                <input type="checkbox" checked={checked} onChange={() => togglePromoProduct(pr.id)} className="accent-primary" />
+                                <span className="flex-1 text-white/75">{pr.name}</span>
+                                {preview !== null ? (
+                                  <span className="text-right">
+                                    <span className="text-white/30 line-through mr-1.5">{formatPrice(Number(pr.price))}</span>
+                                    <span className="font-bold text-emerald-400">{formatPrice(preview)}</span>
+                                  </span>
+                                ) : (
+                                  <span className="text-white/40">{formatPrice(Number(pr.price))}</span>
+                                )}
+                              </label>
+                            );
+                          })}
+                      </div>
+                    </>
+                  )}
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-white/50 mb-1">Judul Promo *</label>
@@ -938,11 +1055,31 @@ export default function FrontOfficeProductsPage() {
                   <input type="text" value={promoForm.badgeText} onChange={e => setPromoForm(f => ({ ...f, badgeText: e.target.value }))}
                     className="fo-glass-input rounded-xl px-3 py-2.5 text-sm w-full" placeholder="SALE" />
                 </div>
-                <div>
-                  <label className="block text-xs font-semibold text-white/50 mb-1">Harga Promo (Rp) *</label>
-                  <input type="number" value={promoForm.finalPrice} onChange={e => setPromoForm(f => ({ ...f, finalPrice: e.target.value }))}
-                    className="fo-glass-input rounded-xl px-3 py-2.5 text-sm w-full" placeholder="75000" />
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-white/50 mb-1">Diskon (%) *</label>
+                    <input type="number" min={0} max={99.99} step="0.01" value={promoForm.discountPercent}
+                      onChange={e => setPromoPercent(e.target.value)}
+                      className="fo-glass-input rounded-xl px-3 py-2.5 text-sm w-full" placeholder="20" />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-white/50 mb-1">Harga Promo (Rp)</label>
+                    <input type="number" min={1} value={promoForm.finalPrice}
+                      onChange={e => setPromoFinalPrice(e.target.value)}
+                      disabled={promoForm.productIds.length !== 1}
+                      className="fo-glass-input rounded-xl px-3 py-2.5 text-sm w-full disabled:opacity-40"
+                      placeholder={promoForm.productIds.length > 1 ? 'Otomatis per paket' : 'Otomatis'} />
+                  </div>
                 </div>
+                {promoListPrice !== null && promoForm.finalPrice !== '' && Number(promoForm.finalPrice) < promoListPrice && (
+                  <p className="text-[11px] text-white/40 -mt-2">
+                    {formatPrice(promoListPrice)} → <span className="text-emerald-400 font-semibold">{formatPrice(Number(promoForm.finalPrice))}</span>
+                    {' '}(hemat {formatPrice(promoListPrice - Number(promoForm.finalPrice))})
+                  </p>
+                )}
+                {promoForm.productIds.length > 1 && (
+                  <p className="text-[11px] text-white/40 -mt-2">Harga promo tiap paket dihitung otomatis dari harga normalnya masing-masing.</p>
+                )}
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-semibold text-white/50 mb-1">Mulai *</label>
