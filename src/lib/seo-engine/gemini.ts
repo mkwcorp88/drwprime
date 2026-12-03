@@ -127,7 +127,8 @@ async function callGemini<T>(prompt: string, schema: object, maxOutputTokens: nu
   const body = {
     contents: [{ parts: [{ text: prompt }] }],
     generationConfig: {
-      ...(LEGACY_SAMPLING ? { temperature: 0.7 } : {}),
+      // Tanpa thinkingConfig, 3.x berpikir di level bawaan (ditagih sebagai keluaran).
+      ...(LEGACY_SAMPLING ? { temperature: 0.7 } : { thinkingConfig: { thinkingLevel: 'low' } }),
       maxOutputTokens,
       responseMimeType: 'application/json',
       responseSchema: schema,
@@ -167,6 +168,47 @@ async function callGemini<T>(prompt: string, schema: object, maxOutputTokens: nu
   throw lastError instanceof Error ? lastError : new Error('gemini failed');
 }
 
+// Penulis dan penyunting lewat DeepSeek di Aiera /v1, kunci yang sama, tetap dompet R2.
+// Keputusan pemilik 3 Des 2026; uji A/B di mesin drwtrans: $0,003 vs $0,017-0,032 per
+// artikel, klaim tanpa dasar dan gaya setara. Pemeriksa klaim TETAP Gemini: model lain
+// yang memeriksa, dan DeepSeek sebagai pemeriksa menandai saran umum sebagai klaim.
+// GEO_WRITE_MODEL=gemini-flash-latest mengembalikan penulis ke Gemini.
+const WRITE_MODEL = process.env.GEO_WRITE_MODEL || 'deepseek-v4-flash';
+
+async function callWriter<T>(prompt: string, schema: object, maxOutputTokens: number): Promise<T> {
+  if (!WRITE_MODEL.startsWith('deepseek')) return callGemini<T>(prompt, schema, maxOutputTokens);
+  // responseSchema tidak berlaku di DeepSeek (hanya json_object), jadi skemanya ikut di prompt.
+  const content = `${prompt}\n\nJawab HANYA satu objek JSON yang sesuai JSON Schema ini:\n${JSON.stringify(schema)}`;
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const res = await fetch(`${new URL(API_ROOT).origin}/v1/chat/completions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${KEY()}` },
+        body: JSON.stringify({
+          model: WRITE_MODEL,
+          messages: [{ role: 'user', content }],
+          max_tokens: Math.min(maxOutputTokens, 8192),
+          response_format: { type: 'json_object' },
+        }),
+      });
+      if (!res.ok) throw new Error(`${WRITE_MODEL} ${res.status}: ${(await res.text()).slice(0, 200)}`);
+      const json = await res.json();
+      const choice = json?.choices?.[0];
+      if (choice?.finish_reason === 'length') throw new Error(`${WRITE_MODEL} berhenti di batas token`);
+      // LiteLLM punya rantai fallback yang bisa menjawab dengan model lain tanpa galat.
+      if (json?.model && json.model !== WRITE_MODEL) console.warn(`[seo-engine] diminta ${WRITE_MODEL}, dijawab ${json.model}`);
+      const text = choice?.message?.content;
+      if (!text) throw new Error(`empty ${WRITE_MODEL} response (finish_reason=${choice?.finish_reason ?? 'unknown'})`);
+      return JSON.parse(text) as T;
+    } catch (error) {
+      lastError = error;
+      await new Promise((resolve) => setTimeout(resolve, 800 * attempt));
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error(`${WRITE_MODEL} failed`);
+}
+
 /** Just enough HTML for the style and fact checks to read. */
 function blocksToHtml(blocks: ArticleBlock[]): string {
   return (Array.isArray(blocks) ? blocks : [])
@@ -195,13 +237,16 @@ ${factSheet()}`;
 
   // 24k, not 8k: a 700-1000 word article is ~2k tokens, but Flash spends a few
   // thousand more on reasoning and both share this budget.
-  const first = await callGemini<GeneratedArticle>(prompt, ARTICLE_SCHEMA, 24000);
+  const first = await callWriter<GeneratedArticle>(prompt, ARTICLE_SCHEMA, 24000);
   const { artikel: result, klaim } = await haluskan<GeneratedArticle>({
     artikel: first,
     html: (a) => blocksToHtml(a.blocks),
     aturan: prompt,
     fakta: factSheet(),
-    minta: (p) => callGemini<unknown>(p, p.startsWith('PERIKSA KLAIM') ? CLAIM_SCHEMA : ARTICLE_SCHEMA, 24000),
+    minta: (p) =>
+      p.startsWith('PERIKSA KLAIM')
+        ? callGemini<unknown>(p, CLAIM_SCHEMA, 24000)
+        : callWriter<unknown>(p, ARTICLE_SCHEMA, 24000),
   });
   return {
     ...result,
