@@ -68,7 +68,7 @@ export default function ProductGalleryBannerSlider({ banners, fallbackSrc = '/he
 
   if (banners.length === 0) {
     return (
-      <section className="relative w-full bg-stone-100">
+      <section className="relative w-full bg-white/10">
         <div className="relative w-full aspect-[16/9] overflow-hidden">
           <Image
             src={fallbackSrc}
@@ -108,7 +108,7 @@ export default function ProductGalleryBannerSlider({ banners, fallbackSrc = '/he
   );
 
   return (
-    <section className="relative w-full bg-stone-100">
+    <section className="relative w-full bg-white/10">
       <div
         className="relative w-full aspect-[16/9] overflow-hidden group"
         onMouseEnter={() => setIsHovered(true)}
@@ -138,7 +138,7 @@ export default function ProductGalleryBannerSlider({ banners, fallbackSrc = '/he
                 <button
                   key={i}
                   onClick={(e) => { e.preventDefault(); goTo(i); }}
-                  className={`w-2.5 h-2.5 rounded-full transition-all pointer-events-auto shadow-sm ${i === activeIndex ? 'bg-amber-400 w-6' : 'bg-white/80 hover:bg-white'}`}
+                  className={`w-2.5 h-2.5 rounded-full transition-all pointer-events-auto shadow-sm ${i === activeIndex ? 'bg-primary w-6' : 'bg-white/80 hover:bg-white'}`}
                   aria-label={`Slide ${i + 1}`}
                 />
               ))}

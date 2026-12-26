@@ -121,11 +121,11 @@ export default function ProductGalleryClient({ initialProducts, initialCategorie
   }
 
   return (
-    <div className="min-h-screen bg-stone-50">
+    <div className="min-h-screen bg-dark">
       {/* Top Search Bar (Filling the gap below navbar) */}
       <div className="bg-black/95 px-4 py-3 border-b border-primary/20">
         <div className="relative max-w-2xl mx-auto">
-          <svg className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-stone-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <svg className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-white/55" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
           </svg>
           <input
@@ -133,11 +133,11 @@ export default function ProductGalleryClient({ initialProducts, initialCategorie
             value={search}
             onChange={e => setSearch(e.target.value)}
             placeholder="Cari produk, manfaat, atau series..."
-            className="w-full pl-12 pr-10 py-3 rounded-xl bg-white border border-transparent text-stone-800 placeholder-stone-400 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30 text-sm transition-all shadow-sm"
+            className="w-full pl-12 pr-10 py-3 rounded-xl bg-[#141414] border border-transparent text-white placeholder-white/40 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30 text-sm transition-all shadow-sm"
             autoComplete="off"
           />
           {search && (
-            <button onClick={() => setSearch('')} className="absolute right-4 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-600" aria-label="Hapus pencarian">
+            <button onClick={() => setSearch('')} className="absolute right-4 top-1/2 -translate-y-1/2 text-white/55 hover:text-white" aria-label="Hapus pencarian">
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
             </button>
           )}
@@ -162,8 +162,8 @@ export default function ProductGalleryClient({ initialProducts, initialCategorie
       <section className="px-5 pb-32 lg:pb-20">
         <div className="max-w-7xl mx-auto">
           <div className="flex items-center justify-between mb-6">
-            <p className="text-xs text-stone-400 font-medium">{filtered.length} produk</p>
-            <p className="text-xs text-stone-400">
+            <p className="text-xs text-white/55 font-medium">{filtered.length} produk</p>
+            <p className="text-xs text-white/55">
               {activeClassification !== 'all'
                 ? CLASSIFICATION_LABELS[activeClassification as keyof typeof CLASSIFICATION_LABELS] || activeClassification
                 : activeCategory !== 'all' ? activeCategory : 'Semua Series'}
@@ -190,7 +190,7 @@ export default function ProductGalleryClient({ initialProducts, initialCategorie
           <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}>
             <path strokeLinecap="round" strokeLinejoin="round" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 100 4 2 2 0 000-4z" />
           </svg>
-          <span className="absolute -top-1 -right-1 bg-stone-800 text-white text-[10px] font-bold w-5 h-5 rounded-full flex items-center justify-center">
+          <span className="absolute -top-1 -right-1 bg-black text-white text-[10px] font-bold w-5 h-5 rounded-full flex items-center justify-center">
             {cart.reduce((s, i) => s + i.quantity, 0)}
           </span>
         </button>

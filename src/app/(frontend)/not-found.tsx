@@ -1,19 +1,18 @@
+import Image from 'next/image';
+import Link from 'next/link';
+
 export default function NotFound() {
   return (
-    <div style={{ 
-      minHeight: '100vh', 
-      display: 'flex', 
-      alignItems: 'center', 
-      justifyContent: 'center',
-      backgroundColor: '#0a0a0a',
-      color: '#d4af37',
-      fontFamily: 'Inter, sans-serif'
-    }}>
-      <div style={{ textAlign: 'center' }}>
-        <h1 style={{ fontSize: '4rem', marginBottom: '1rem' }}>404</h1>
-        <p style={{ fontSize: '1.2rem', marginBottom: '2rem' }}>Page Not Found</p>
-        <p>The page you are looking for does not exist.</p>
+    <main className="flex min-h-screen items-center justify-center bg-dark px-6 py-16 text-center">
+      <div className="max-w-sm">
+        <Image src="/drwprime-logo.png" alt="DRW Prime" width={180} height={60} className="mx-auto mb-10 h-10 w-auto" />
+        <h1 className="mb-3 font-playfair text-3xl font-bold text-primary">Halaman tidak ditemukan</h1>
+        <p className="mb-8 text-sm leading-relaxed text-white/65">Alamatnya mungkin berubah atau promonya sudah berakhir.</p>
+        <div className="flex flex-col gap-3">
+          <Link href="/" className="mobile-touch-target flex items-center justify-center rounded-xl bg-primary px-6 text-sm font-semibold text-dark">Ke Beranda</Link>
+          <Link href="/treatments" className="mobile-touch-target flex items-center justify-center rounded-xl border border-primary/40 px-6 text-sm font-semibold text-primary">Lihat Treatment</Link>
+        </div>
       </div>
-    </div>
+    </main>
   );
 }

@@ -46,7 +46,7 @@ type Tab = 'products' | 'promotions' | 'banners';
 const TABS: { key: Tab; label: string }[] = [
   { key: 'products', label: 'Etalase' },
   { key: 'promotions', label: 'Promo' },
-  { key: 'banners', label: 'Banner & Running Text' },
+  { key: 'banners', label: 'Banner, Teks & Notifikasi' },
 ];
 
 const CATEGORY_FILTER_ALL = '__all__';

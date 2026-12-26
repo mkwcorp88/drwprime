@@ -5,6 +5,8 @@ import { useMemberAuth } from '@/components/member-auth/MemberAuthProvider';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import Navbar from '@/components/Navbar';
+import NotificationSettings from '@/components/NotificationSettings';
+import DeleteAccount from '@/components/member-auth/DeleteAccount';
 import MobileLayout from '@/components/MobileLayout';
 import LoadingScreen, { Hourglass } from '@/components/LoadingScreen';
 import { getKabupaten } from '@/data/wilayah';
@@ -550,6 +552,9 @@ export default function ProfilePage() {
                 </button>
               </div>
             </form>
+
+            <NotificationSettings />
+            <DeleteAccount />
 
           </div>
         </div>

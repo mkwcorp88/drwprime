@@ -1,6 +1,7 @@
 'use client';
 
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { disablePush } from '@/lib/push/client';
 import type { MemberClientUser, MemberEnrollment } from '@/lib/member-auth/types';
 
 type MemberAuth = {
@@ -38,6 +39,7 @@ export function MemberAuthProvider({ children }: { children: React.ReactNode }) 
   useEffect(() => { void refresh(); }, [refresh]);
 
   const signOut = useCallback(async () => {
+    await disablePush().catch(() => {});
     const response = await fetch('/api/member-auth/logout', { method: 'POST' });
     if (!response.ok) throw new Error('Belum dapat keluar. Silakan coba lagi.');
     setUser(null);

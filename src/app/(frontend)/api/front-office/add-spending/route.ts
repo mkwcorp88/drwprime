@@ -1,3 +1,4 @@
+import { notifyPoints } from '@/lib/push/service';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requireAdmin, handleAuthError } from '@/lib/auth';
@@ -139,6 +140,7 @@ export async function POST(req: NextRequest) {
     // Kirim WA notification (fire-and-forget, jangan block response)
     const memberName = [member.firstName, member.lastName].filter(Boolean).join(' ') || 'Member';
 
+    notifyPoints(member.id, pointsEarned, updatedUser.points);
     if (member.phone) {
       // A. Notifikasi spending
       sendSpendingNotification({

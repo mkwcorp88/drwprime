@@ -1,3 +1,5 @@
+import Link from 'next/link';
+
 export const metadata = {
   title: "Privacy Policy — DRW Prime",
   description: "Kebijakan Privasi DRW Prime Aesthetic Clinic",
@@ -10,7 +12,7 @@ export default function PrivacyPolicyPage() {
         <h1 className="text-3xl font-bold text-[#D4AF37]">Kebijakan Privasi</h1>
 
         <p className="text-gray-300">
-          Terakhir diperbarui: 22 Oktober 2026
+          Terakhir diperbarui: 26 Desember 2026
         </p>
 
         <section className="space-y-3">
@@ -25,6 +27,7 @@ export default function PrivacyPolicyPage() {
             <li>Data reservasi treatment</li>
             <li>Identitas akun Google (nama, email, dan ID akun) bila Anda memilih login Google</li>
             <li>Nomor WhatsApp dan status verifikasi OTP bila Anda menambahkan nomor di profil</li>
+            <li>Alamat langganan notifikasi perangkat bila Anda mengaktifkan notifikasi</li>
           </ul>
         </section>
 
@@ -79,7 +82,7 @@ export default function PrivacyPolicyPage() {
             <li>Menarik persetujuan pemrosesan data</li>
           </ul>
           <p className="text-gray-300 mt-2">
-            Untuk menggunakan hak-hak tersebut, hubungi kami di alamat email yang tercantum di bawah.
+            Akun dapat dihapus langsung dari halaman profil. Lihat <Link href="/hapus-akun" className="text-[#D4AF37] hover:underline">cara menghapus akun dan data yang tetap disimpan</Link>. Untuk hak lainnya, hubungi kami di alamat email yang tercantum di bawah.
           </p>
         </section>
 

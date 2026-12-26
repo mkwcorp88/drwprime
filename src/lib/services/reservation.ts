@@ -3,6 +3,8 @@ import { prisma } from '@/lib/prisma';
 import { calculateCommission, calculateCommissionPoints } from '@/lib/policies/commission';
 import { calculateSpendingPoints, computeMemberTierFromSpending } from '@/lib/policies/loyalty';
 import { isAidoManagedSpendingDate } from '@/lib/aido/config';
+import { formatVisit } from '@/lib/push/policy';
+import { notifyMember, notifyPoints } from '@/lib/push/service';
 
 /**
  * Reservation state machine — ALL mutation must go through this module.
@@ -31,11 +33,13 @@ export class ReservationError extends Error {
 }
 
 export async function confirmReservation(reservationId: string, crmActorId?: string) {
-  return transitionStatus(reservationId, 'confirmed', crmActorId ? { actorId: crmActorId } : undefined);
+  const reservation = await transitionStatus(reservationId, 'confirmed', crmActorId ? { actorId: crmActorId } : undefined);
+  notifyVisit(reservation, 'Reservasi dikonfirmasi');
+  return reservation;
 }
 
 export async function rescheduleCrmReservation(reservationId: string, reservationDate: Date, reservationTime: string, actorId: string) {
-  return prisma.$transaction(async (tx) => {
+  const updated = await prisma.$transaction(async (tx) => {
     const current = await tx.reservation.findUnique({ where: { id: reservationId } });
     if (!current || !['pending','confirmed'].includes(current.status)) throw new ReservationError('Hanya reservasi aktif yang dapat dijadwalkan ulang.', 'INVALID_TRANSITION');
     if (current.reservationDate.getTime() === reservationDate.getTime() && current.reservationTime === reservationTime) throw new ReservationError('Masukkan jadwal baru yang berbeda.', 'INVALID_DATE');
@@ -45,6 +49,8 @@ export async function rescheduleCrmReservation(reservationId: string, reservatio
     await tx.crmReservationHistory.create({ data: { reservationId, actorId, action: 'RESCHEDULED', details: { from: `${current.reservationDate.toISOString().slice(0,10)} ${current.reservationTime}`, to: `${reservationDate.toISOString().slice(0,10)} ${reservationTime}` } } });
     return tx.reservation.findUniqueOrThrow({ where: { id: reservationId } });
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  notifyVisit(updated, 'Jadwal reservasi diubah');
+  return updated;
 }
 
 export async function completeReservation(
@@ -52,7 +58,8 @@ export async function completeReservation(
   options: { finalPrice?: number; adminNotes?: string; crmVisitResult?: 'CONSULTATION' | 'TREATMENT'; crmActorId?: string } = {},
 ) {
   const completedAt = new Date();
-  return prisma.$transaction(async (tx) => {
+  let award: { userId: string; earned: number; total: number } | null = null;
+  const completed = await prisma.$transaction(async (tx) => {
     const current = await tx.reservation.findUnique({ where: { id: reservationId } });
     if (!current) {
       throw new ReservationError('Reservation not found', 'NOT_FOUND');
@@ -108,6 +115,7 @@ export async function completeReservation(
           },
         });
 
+        award = { userId: current.userId, earned: pointsEarned, total: user.points + pointsEarned };
         if (pointsEarned > 0) {
           await tx.transaction.create({
             data: {
@@ -129,10 +137,15 @@ export async function completeReservation(
     }
     return reservation;
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  const points = award as { userId: string; earned: number; total: number } | null;
+  if (points) notifyPoints(points.userId, points.earned, points.total);
+  return completed;
 }
 
 export async function cancelReservation(reservationId: string, crm?: { reason?: string | null; noShow?: boolean; actorId?: string }) {
-  return transitionStatus(reservationId, 'cancelled', crm);
+  const reservation = await transitionStatus(reservationId, 'cancelled', crm);
+  if (!crm?.noShow) notifyVisit(reservation, 'Reservasi dibatalkan');
+  return reservation;
 }
 
 export async function addReferrer(
@@ -174,6 +187,17 @@ export async function addReferrer(
 }
 
 // --- Internal helpers ---
+
+// The treatment is left out on purpose: notifications show on lock screens.
+function notifyVisit(reservation: { id: string; userId: string | null; reservationDate: Date; reservationTime: string }, title: string) {
+  if (!reservation?.userId) return;
+  void notifyMember(reservation.userId, {
+    title,
+    body: `${formatVisit(reservation.reservationDate, reservation.reservationTime)} di DRW Prime.`,
+    url: '/my-prime',
+    tag: `reservation-${reservation.id}`,
+  });
+}
 
 async function transitionStatus(
   reservationId: string,

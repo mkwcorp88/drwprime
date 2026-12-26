@@ -17,6 +17,7 @@ let service: typeof import('./service');
 let sessions: typeof import('./session');
 let google: typeof import('./google');
 let staffAuth: typeof import('@/lib/staff-auth/service');
+let accounts: typeof import('./delete-account');
 const deliveries = new Map<string, string>();
 const send = vi.fn(async (phone: string, code: string) => { deliveries.set(phone, code); });
 const browser = () => randomBytes(32).toString('base64url');
@@ -55,6 +56,7 @@ beforeAll(async () => {
   sessions = await import('./session');
   google = await import('./google');
   staffAuth = await import('@/lib/staff-auth/service');
+  accounts = await import('./delete-account');
 }, 120_000);
 
 beforeEach(async () => {
@@ -449,5 +451,47 @@ integrationDescribe('Google member login and profile phone verification', () => 
     const login = await google.signInGoogleMember(googleIdentity());
     expect(await sessions.resolveMemberToken(login.token)).toBeTruthy();
     await expect(requireAdmin()).rejects.toMatchObject({ status: 401 });
+  });
+});
+
+integrationDescribe('member account deletion', () => {
+  const subscription = { endpoint: 'https://fcm.googleapis.com/fcm/send/device', p256dh: 'p', auth: 'a' };
+
+  it('removes a member without history entirely', async () => {
+    const user = await registered('6281234567890', { pushSubscriptions: { create: subscription }, memberGoogleAccount: { create: { googleSub: 'sub-1' } } });
+    await expect(accounts.deleteMemberAccount(user.id)).resolves.toBe('deleted');
+    expect(await db.user.count()).toBe(0);
+    expect(await db.memberPushSubscription.count()).toBe(0);
+    expect(await db.memberGoogleAccount.count()).toBe(0);
+  });
+
+  it('erases the login but keeps the patient record and ledger', async () => {
+    const user = await registered('6281234567890', {
+      email: 'member@example.com', address: 'Jalan', city: 'Sleman', province: 'DI Yogyakarta', dateOfBirth: new Date('1990-01-01'),
+      points: 10, totalSpending: 100_000, affiliateCode: 'ME12345', isTeamLeader: true, qrToken: 'qr',
+      spendingRecords: { create: { amount: 100_000, pointsEarned: 10, spendingDate: new Date(), source: 'front_office' } },
+      pushSubscriptions: { create: subscription }, memberGoogleAccount: { create: { googleSub: 'sub-2' } },
+    });
+    const token = await db.$transaction((tx) => sessions.createMemberSessionTx(tx, user.id));
+    await expect(accounts.deleteMemberAccount(user.id)).resolves.toBe('records_retained');
+    expect(await sessions.resolveMemberToken(token)).toBeNull();
+    expect(await db.user.findUniqueOrThrow({ where: { id: user.id } })).toMatchObject({
+      hasAccount: false, loginPhone: null, email: null, address: null, affiliateCode: null, qrToken: null,
+      phone: '6281234567890', firstName: 'Member', points: 10,
+    });
+    expect(await db.spendingRecord.count()).toBe(1);
+    expect(await db.memberPushSubscription.count()).toBe(0);
+    expect(await db.memberGoogleAccount.count()).toBe(0);
+  });
+
+  it('refuses while a commission withdrawal is still open', async () => {
+    const user = await registered();
+    const bank = await db.bankAccount.create({ data: { userId: user.id, bankName: 'BCA', accountNumber: '1', accountName: 'Member', accountType: 'bank' } });
+    const withdrawal = await db.withdrawal.create({ data: { userId: user.id, bankAccountId: bank.id, amount: 50_000 } });
+    await expect(accounts.deleteMemberAccount(user.id)).rejects.toMatchObject({ code: 'WITHDRAWAL_PENDING' });
+    expect((await db.user.findUniqueOrThrow({ where: { id: user.id } })).hasAccount).toBe(true);
+    await db.withdrawal.update({ where: { id: withdrawal.id }, data: { status: 'completed' } });
+    await expect(accounts.deleteMemberAccount(user.id)).resolves.toBe('records_retained');
+    expect(await db.withdrawal.count()).toBe(1);
   });
 });

@@ -6,7 +6,18 @@ import {
   MAX_RUNNING_TEXT_LENGTH,
   RUNNING_TEXT_CACHE_TAG,
   RUNNING_TEXT_ID,
+  activeRunningText,
+  runningTextExpiry,
 } from '@/lib/running-text';
+
+export async function GET() {
+  try {
+    await requireAdmin();
+    const setting = await prisma.runningTextSetting.findUnique({ where: { id: RUNNING_TEXT_ID }, select: { text: true, expiresAt: true } });
+    const lastDay = setting?.expiresAt ? new Date(setting.expiresAt.getTime() - 86_400_000 + 7 * 3_600_000).toISOString().slice(0, 10) : '';
+    return NextResponse.json({ text: setting?.text || '', lastDay, expired: Boolean(setting?.expiresAt && setting.expiresAt <= new Date()) });
+  } catch (error) { return handleAuthError(error); }
+}
 
 export async function PUT(req: NextRequest) {
   try {
@@ -24,17 +35,22 @@ export async function PUT(req: NextRequest) {
       );
     }
 
+    const expiresAt = runningTextExpiry(body.lastDay);
+    if (expiresAt === undefined || (expiresAt && expiresAt <= new Date())) {
+      return NextResponse.json({ error: 'Tanggal terakhir tampil tidak valid atau sudah lewat' }, { status: 400 });
+    }
+
     const setting = await prisma.runningTextSetting.upsert({
       where: { id: RUNNING_TEXT_ID },
-      update: { text },
-      create: { id: RUNNING_TEXT_ID, text },
-      select: { text: true },
+      update: { text, expiresAt },
+      create: { id: RUNNING_TEXT_ID, text, expiresAt },
+      select: { text: true, expiresAt: true },
     });
 
     revalidateTag(RUNNING_TEXT_CACHE_TAG);
 
     return NextResponse.json({
-      text: setting.text,
+      text: activeRunningText(setting),
       message: 'Running text berhasil disimpan',
     });
   } catch (error) {

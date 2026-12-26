@@ -1,3 +1,4 @@
+import { notifyPoints } from '@/lib/push/service';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requireAdmin, handleAuthError } from '@/lib/auth';
@@ -87,6 +88,7 @@ export async function POST(req: Request) {
     });
     const totalSpending = Number(updatedUser.totalSpending);
     const tier = computeMemberTierFromSpending(totalSpending);
+    notifyPoints(user.id, pointsEarned, updatedUser.points);
 
     return NextResponse.json({
       success: true,

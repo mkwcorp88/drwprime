@@ -76,6 +76,7 @@ model User {
   memberSessions     MemberSession[]
   memberPhoneRecoveries MemberPhoneRecovery[]
   memberGoogleAccount MemberGoogleAccount?
+  pushSubscriptions  MemberPushSubscription[]
 
   @@index([phone])
   @@index([hasAccount])
@@ -110,6 +111,22 @@ model MemberGoogleAccount {
 
 // Front Office, marketing, and CMS staff identities. Legacy Clerk IDs remain
 // only as historical actor references; authentication uses these records.
+model MemberPushSubscription {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  promo     Boolean  @default(false) // Opt-in terpisah dari pengingat dan poin
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([promo])
+  @@map("member_push_subscriptions")
+}
+
 model StaffAccount {
   id            String   @id @default(cuid())
   legacyClerkId String?  @unique @map("legacy_clerk_id")
@@ -311,6 +328,9 @@ model Reservation {
   // Admin notes
   adminNotes  String?
   completedAt DateTime?
+
+  // reservationDate yang sudah diingatkan; jadwal ulang otomatis diingatkan lagi.
+  reminderSentFor DateTime? @map("reminder_sent_for")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1054,6 +1074,7 @@ model ProductGalleryBanner {
 model RunningTextSetting {
   id        String   @id
   text      String   @db.Text
+  expiresAt DateTime? @map("expires_at") @db.Timestamptz(3)
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 

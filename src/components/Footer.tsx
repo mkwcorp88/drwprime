@@ -1,4 +1,5 @@
 import Image from 'next/image';
+import Link from 'next/link';
 
 const SOCIALS = [
   {
@@ -67,6 +68,12 @@ export default function Footer() {
             </a>
           ))}
         </div>
+
+        <nav aria-label="Tautan kaki halaman" className="mb-6 flex flex-wrap justify-center gap-x-5 text-sm text-white/65">
+          {[['/blog', 'Prime Insight'], ['/privacy-policy', 'Kebijakan Privasi'], ['/hapus-akun', 'Hapus Akun']].map(([href, label]) => (
+            <Link key={href} href={href} className="inline-flex min-h-[44px] items-center hover:text-primary">{label}</Link>
+          ))}
+        </nav>
 
         <div className="w-full max-w-xs border-t border-white/10 pt-6">
           <p className="text-white/40 text-xs tracking-wide">

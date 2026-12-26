@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import Image from 'next/image';
 import { useRunningText } from '@/components/RunningTextProvider';
+import PushBroadcast from './PushBroadcast';
 
 type Banner = {
   id: string;
@@ -38,10 +39,12 @@ const initialForm = {
 };
 
 export default function ProductBannerManager() {
-  const { runningText, setRunningText } = useRunningText();
+  const { setRunningText } = useRunningText();
   const [banners, setBanners] = useState<Banner[]>([]);
   const [loading, setLoading] = useState(true);
-  const [runningTextDraft, setRunningTextDraft] = useState(runningText);
+  const [runningTextDraft, setRunningTextDraft] = useState('');
+  const [savedText, setSavedText] = useState({ text: '', lastDay: '', expired: false });
+  const [lastDay, setLastDay] = useState('');
   const [runningTextSaving, setRunningTextSaving] = useState(false);
   const [runningTextError, setRunningTextError] = useState('');
   const [runningTextSuccess, setRunningTextSuccess] = useState('');
@@ -67,8 +70,14 @@ export default function ProductBannerManager() {
   useEffect(() => { fetchBanners(); }, [fetchBanners]);
 
   useEffect(() => {
-    setRunningTextDraft(runningText);
-  }, [runningText]);
+    fetch('/api/front-office/running-text').then(async (res) => {
+      if (!res.ok) throw new Error();
+      const data = await res.json();
+      setSavedText(data);
+      setRunningTextDraft(data.text);
+      setLastDay(data.lastDay);
+    }).catch(() => setRunningTextError('Gagal memuat running text'));
+  }, []);
 
   const handleRunningTextSave = async () => {
     const text = runningTextDraft.trim();
@@ -86,7 +95,7 @@ export default function ProductBannerManager() {
       const res = await fetch('/api/front-office/running-text', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text }),
+        body: JSON.stringify({ text, lastDay }),
       });
       const data = await res.json();
 
@@ -96,7 +105,8 @@ export default function ProductBannerManager() {
       }
 
       setRunningText(data.text);
-      setRunningTextDraft(data.text);
+      setRunningTextDraft(text);
+      setSavedText({ text, lastDay, expired: false });
       setRunningTextSuccess(data.message || 'Running text berhasil disimpan');
     } catch {
       setRunningTextError('Gagal menyimpan running text');
@@ -244,6 +254,13 @@ export default function ProductBannerManager() {
           placeholder="Masukkan running text..."
         />
 
+        <label className="mt-3 block text-xs text-white/60">
+          Terakhir tampil (kosongkan bila tanpa batas)
+          <input type="date" value={lastDay} onChange={e => { setLastDay(e.target.value); setRunningTextError(''); setRunningTextSuccess(''); }}
+            className="fo-glass-input mt-1 block rounded-xl px-3 py-2.5 text-sm [color-scheme:dark]" />
+        </label>
+        {savedText.expired && <p className="mt-2 text-xs text-primary">Teks ini sudah lewat masa tampil. Website memakai teks umum sampai Anda menyimpan yang baru.</p>}
+
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mt-3">
           <div>
             {runningTextError && <p className="text-red-400 text-xs">{runningTextError}</p>}
@@ -251,13 +268,15 @@ export default function ProductBannerManager() {
           </div>
           <button
             onClick={handleRunningTextSave}
-            disabled={runningTextSaving || !runningTextDraft.trim() || runningTextDraft.trim() === runningText}
+            disabled={runningTextSaving || !runningTextDraft.trim() || (runningTextDraft.trim() === savedText.text && lastDay === savedText.lastDay)}
             className="fo-ios-btn fo-ios-btn-primary text-sm disabled:opacity-50"
           >
             {runningTextSaving ? 'Menyimpan...' : 'Simpan Running Text'}
           </button>
         </div>
       </section>
+
+      <PushBroadcast />
 
       <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <p className="text-white/40 text-xs">{banners.length} banner — {banners.filter(b => b.isActive).length} aktif</p>

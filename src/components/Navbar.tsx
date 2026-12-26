@@ -13,7 +13,7 @@ const PUBLIC_LINKS = [
   { href: '/#gallery', label: 'GALERI' },
   { href: '/product-gallery', label: 'PRODUCT GALLERY' },
   { href: '/best-deal', label: 'BEST DEAL' },
-  { href: '/prime-insight', label: 'PRIME INSIGHT' },
+  { href: '/blog', label: 'PRIME INSIGHT' },
   { href: '/#contact', label: 'KONTAK' },
 ];
 

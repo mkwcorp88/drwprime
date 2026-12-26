@@ -1,5 +1,5 @@
-const STATIC_CACHE = "drwprime-static-v4";
-const RUNTIME_CACHE = "drwprime-runtime-v4";
+const STATIC_CACHE = "drwprime-static-v5";
+const RUNTIME_CACHE = "drwprime-runtime-v5";
 const STATIC_ASSETS = [
   "/offline.html",
   "/drwprime-icon.png",
@@ -45,7 +45,7 @@ self.addEventListener("fetch", (event) => {
 
   const url = new URL(request.url);
 
-  const privatePaths = ['/api', '/my-prime', '/affiliate-dashboard', '/sign-in', '/sign-up', '/staff', '/front-office', '/admin', '/marketing', '/treatment-ops', '/cms', '/cms-api'];
+  const privatePaths = ['/api', '/my-prime', '/affiliate-dashboard', '/sign-in', '/sign-up', '/staff', '/front-office', '/admin', '/marketing', '/treatment-ops', '/cms', '/cms-api', '/crm', '/payment', '/product-gallery/order'];
   const isPrivate = privatePaths.some((path) => url.pathname === path || url.pathname.startsWith(path + '/'));
   if (isPrivate) {
     if (request.mode === 'navigate') {
@@ -59,8 +59,11 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          const responseClone = response.clone();
-          caches.open(RUNTIME_CACHE).then((cache) => cache.put(request, responseClone));
+          // A cached redirect or error page would be replayed when offline.
+          if (response.ok && !response.redirected) {
+            const responseClone = response.clone();
+            caches.open(RUNTIME_CACHE).then((cache) => cache.put(request, responseClone));
+          }
           return response;
         })
         .catch(() => caches.match(request).then((cached) => cached || caches.match("/offline.html")))
@@ -77,14 +80,55 @@ self.addEventListener("fetch", (event) => {
       caches.match(request).then((cachedResponse) => {
         const networkFetch = fetch(request)
           .then((response) => {
-            const responseClone = response.clone();
-            caches.open(RUNTIME_CACHE).then((cache) => cache.put(request, responseClone));
+            if (response.ok) {
+              const responseClone = response.clone();
+              caches.open(RUNTIME_CACHE).then((cache) => cache.put(request, responseClone));
+            }
             return response;
           })
-          .catch(() => cachedResponse);
+          .catch(() => cachedResponse || Response.error());
 
         return cachedResponse || networkFetch;
       })
     );
   }
+});
+
+self.addEventListener("push", (event) => {
+  let message = {};
+  try {
+    message = event.data ? event.data.json() : {};
+  } catch {
+    message = {};
+  }
+  event.waitUntil(
+    self.registration.showNotification(message.title || "DRW Prime", {
+      body: message.body || "",
+      icon: "/icon-192x192.png",
+      badge: "/icon-badge-96.png",
+      tag: message.tag,
+      renotify: Boolean(message.tag),
+      data: { url: message.url || "/" }
+    })
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const target = new URL(event.notification.data?.url || "/", self.location.origin);
+  const url = target.origin === self.location.origin ? target.href : self.location.origin;
+
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(async (windows) => {
+      for (const client of windows) {
+        try {
+          await client.navigate(url);
+          return client.focus();
+        } catch {
+          // Window belum dikendalikan service worker ini; buka yang baru.
+        }
+      }
+      return self.clients.openWindow(url);
+    })
+  );
 });

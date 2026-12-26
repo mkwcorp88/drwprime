@@ -100,7 +100,9 @@ export default function middleware(request: NextRequest) {
   }
   if (isPublicRoute(path) || isStaffRoute(path)) return NextResponse.next();
   if (path.startsWith('/api/')) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  return NextResponse.redirect(new URL(`/staff/sign-in?redirect_url=${encodeURIComponent(path + request.nextUrl.search)}`, request.url));
+  // Unknown pages get the normal 404. Staff pages stay protected by their own
+  // server layouts, so any new staff page must keep that session check.
+  return NextResponse.next();
 }
 
 export const config = {

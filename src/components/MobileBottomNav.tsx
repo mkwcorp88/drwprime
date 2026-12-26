@@ -9,7 +9,6 @@ import MobileBottomNavFO from "./MobileBottomNavFO";
 export default function MobileBottomNav() {
   const pathname = usePathname();
   const { user, isLoaded } = useMemberAuth();
-  const [isTeamLeader, setIsTeamLeader] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
   const [roleChecked, setRoleChecked] = useState(false);
 
@@ -18,13 +17,11 @@ export default function MobileBottomNav() {
       fetch('/api/user')
         .then((r) => r.json())
         .then((data) => {
-          setIsTeamLeader(data.user?.isTeamLeader || false);
           setIsAdmin(data.user?.isAdmin || false);
           setRoleChecked(true);
         })
         .catch(() => setRoleChecked(true));
     } else if (isLoaded && !user) {
-      setIsTeamLeader(false);
       setIsAdmin(false);
       setRoleChecked(true);
     }
@@ -70,29 +67,20 @@ export default function MobileBottomNav() {
         </svg>
       ),
     },
-    isTeamLeader
-      ? {
-          name: 'Afiliasi',
-          href: '/affiliate-dashboard',
-          icon: (
-            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
-            </svg>
-          ),
-        }
-      : {
-          name: 'Insight',
-          href: '/prime-insight',
-          icon: (
-            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21l-7-5-7 5V5a2 2 0 012-2h10a2 2 0 012 2z" />
-            </svg>
-          ),
-        },
+    {
+      name: "My Prime",
+      href: "/my-prime",
+      icon: (
+        <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+        </svg>
+      ),
+    },
   ];
 
   const isActive = (href: string) => {
     if (href === "/") return pathname === "/";
+    if (href === "/my-prime" && pathname.startsWith("/affiliate-dashboard")) return true;
     return pathname === href || pathname.startsWith(href + '/');
   };
 

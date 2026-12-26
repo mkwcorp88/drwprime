@@ -106,7 +106,7 @@ function TreatmentsContent() {
       <MobileLayout>
         <Navbar />
         <main className="pt-20 min-h-screen bg-dark flex items-center justify-center">
-          <div className="text-primary text-xl">Loading treatments...</div>
+          <div className="text-primary text-xl">Memuat treatment...</div>
         </main>
         <Footer />
       </MobileLayout>
@@ -117,15 +117,15 @@ function TreatmentsContent() {
     <MobileLayout>
       <Navbar />
       
-      <main className="pt-20 min-h-screen bg-dark">
+      <main className="pt-4 lg:pt-20 min-h-screen bg-dark">
         {/* Hero Section */}
-        <section className="py-20 px-5 text-center bg-gradient-to-br from-primary/10 to-dark/95 border-b border-primary/20">
+        <section className="py-10 lg:py-20 px-5 text-center bg-gradient-to-br from-primary/10 to-dark/95 border-b border-primary/20">
           <div className="max-w-7xl mx-auto">
-            <h1 className="font-playfair text-5xl font-bold text-primary mb-5">
-              Our Treatments
+            <h1 className="font-playfair text-4xl lg:text-5xl font-bold text-primary mb-4">
+              Treatment Kami
             </h1>
-            <p className="text-xl text-white/70">
-              Discover our comprehensive range of premium beauty treatments
+            <p className="text-base lg:text-xl text-white/70">
+              Perawatan wajah, tubuh, dan kulit bersama tim DRW Prime
             </p>
 
             {/* Home Treatment CTA */}
@@ -137,7 +137,7 @@ function TreatmentsContent() {
                 <svg className="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
                 </svg>
-                <span>Prime at Home &mdash; Home Treatment</span>
+                <span>Prime at Home: treatment di rumah</span>
                 <svg className="w-4 h-4 flex-shrink-0 transition-transform duration-300 group-hover:translate-x-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
                 </svg>
@@ -147,7 +147,7 @@ function TreatmentsContent() {
         </section>
 
         {/* Search & Filter Section */}
-        <section className="py-6 px-5 bg-[#0f0f0f]/80 border-b border-primary/10 sticky top-[70px] z-50 backdrop-blur-md">
+        <section className="py-6 px-5 bg-[#0f0f0f]/80 border-b border-primary/10 sticky top-[calc(83px+env(safe-area-inset-top))] lg:top-[70px] z-30 backdrop-blur-md">
           <div className="max-w-7xl mx-auto">
             <div className="flex flex-col md:flex-row gap-4 items-stretch md:items-center">
               {/* Search Bar */}
@@ -267,16 +267,16 @@ function TreatmentsContent() {
           <div className="max-w-7xl mx-auto">
             <div className="text-center mb-16">
               <h2 className="font-playfair text-4xl font-bold text-primary mb-4">
-                {activeCategory === 'all' ? 'All Treatments' : activeCategoryData?.name}
+                {activeCategory === 'all' ? 'Semua Treatment' : activeCategoryData?.name}
               </h2>
               <p className="text-lg text-white/70 max-w-2xl mx-auto">
                 {activeCategory === 'all' 
-                  ? 'Explore our complete range of premium beauty treatments' 
+                  ? 'Pilih perawatan sesuai kebutuhan kulit dan tubuh Anda' 
                   : activeCategoryData?.description}
               </p>
               {displayedTreatments.length > 0 && (
                 <p className="text-sm text-primary/80 mt-2">
-                  {displayedTreatments.length} treatment{displayedTreatments.length > 1 ? 's' : ''} ditemukan
+                  {displayedTreatments.length} treatment ditemukan
                 </p>
               )}
             </div>
@@ -397,16 +397,16 @@ function TreatmentsContent() {
         <section className="py-20 px-5 bg-gradient-to-br from-primary/10 to-dark text-center">
           <div className="max-w-4xl mx-auto">
             <h2 className="font-playfair text-4xl font-bold text-primary mb-4">
-              Ready to Start Your Beauty Journey?
+              Siap mulai perawatan?
             </h2>
             <p className="text-lg text-white/70 mb-8">
-              Login dan booking treatment sekarang untuk dapatkan loyalty points dan komisi affiliate
+              Masuk lalu booking treatment untuk mengumpulkan poin member
             </p>
             <Link
               href="/sign-in"
               className="inline-block bg-gradient-to-r from-primary to-primary-light text-dark py-4 px-12 rounded-lg font-bold text-lg hover:shadow-2xl hover:shadow-primary/40 transition-all duration-300 hover:scale-105"
             >
-              Login untuk Booking
+              Masuk untuk Booking
             </Link>
           </div>
         </section>

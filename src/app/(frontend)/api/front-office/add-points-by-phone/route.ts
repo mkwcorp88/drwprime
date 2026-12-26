@@ -1,3 +1,4 @@
+import { notifyPoints } from '@/lib/push/service';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requireAdmin, handleAuthError } from '@/lib/auth';
@@ -223,6 +224,7 @@ export async function POST(req: NextRequest) {
     // Send WhatsApp notifications (fire-and-forget)
     const memberName = [updatedUser.firstName, updatedUser.lastName].filter(Boolean).join(' ') || 'Member';
 
+    notifyPoints(updatedUser.id, pointsEarned, updatedUser.points);
     if (updatedUser.phone) {
       // A. Spending notification
       sendSpendingNotification({

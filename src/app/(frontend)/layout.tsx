@@ -55,6 +55,8 @@ export const viewport: Viewport = {
   initialScale: 1,
   maximumScale: 1,
   userScalable: false,
+  // Without this env(safe-area-inset-*) is always 0 on iPhone.
+  viewportFit: "cover",
   themeColor: "#D4AF37",
 };
 
